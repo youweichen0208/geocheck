@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data: SQLite database, uploaded photos, GeoIP database.
+deploy/data/
+
+# Secrets
+deploy/.env
+.env

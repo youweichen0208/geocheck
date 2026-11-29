@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "id": "fx-tokyo-01",
+      "label": "东京（虚构样本）",
+      "ip": "192.0.2.10",
+      "country": "JP",
+      "city": "Tokyo",
+      "lat": 35.6895,
+      "lon": 139.6917,
+      "radius_km": 80
+    },
+    {
+      "id": "fx-saopaulo-01",
+      "label": "圣保罗（虚构样本）",
+      "ip": "198.51.100.7",
+      "country": "BR",
+      "city": "Sao Paulo",
+      "lat": -23.5505,
+      "lon": -46.6333,
+      "radius_km": 60
+    },
+    {
+      "id": "fx-unknown-01",
+      "label": "未知区域（无坐标样本）",
+      "ip": "203.0.113.99",
+      "country": null,
+      "city": null,
+      "lat": null,
+      "lon": null,
+      "radius_km": null
+    }
+  ]
+}

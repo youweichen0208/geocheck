@@ -1,0 +1,11 @@
+# Only runtime code, migration scripts and dependency metadata enter the build.
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!app/
+!app/**
+!migrations/
+!migrations/**
+**/__pycache__/
+**/*.pyc

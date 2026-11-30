@@ -11,3 +11,23 @@ deploy/data/
 deploy/.env
 .env
 deploy/logs/
+
+# Local server runs use DATA_DIR=data relative to the working directory.
+/data/
+/server/data/
+
+# Local secrets, logs, databases and generated reports.
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.log
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.DS_Store

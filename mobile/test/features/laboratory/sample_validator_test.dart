@@ -17,29 +17,44 @@ void main() {
 
   test('rejects empty out-of-range and non-finite input in place', () {
     expect(
-      validateExperimentSample(latitude: '', longitude: '0', accuracy: '0')
-          .errors['latitude'],
+      validateExperimentSample(
+        latitude: '',
+        longitude: '0',
+        accuracy: '0',
+      ).errors['latitude'],
       isNotNull,
     );
     expect(
-      validateExperimentSample(latitude: '90.1', longitude: '0', accuracy: '0')
-          .errors['latitude'],
+      validateExperimentSample(
+        latitude: '90.1',
+        longitude: '0',
+        accuracy: '0',
+      ).errors['latitude'],
       isNotNull,
     );
     expect(
-      validateExperimentSample(latitude: '0', longitude: 'abc', accuracy: '0')
-          .errors['longitude'],
+      validateExperimentSample(
+        latitude: '0',
+        longitude: 'abc',
+        accuracy: '0',
+      ).errors['longitude'],
       isNotNull,
     );
     expect(
-      validateExperimentSample(latitude: '0', longitude: '181', accuracy: '0')
-          .errors['longitude'],
+      validateExperimentSample(
+        latitude: '0',
+        longitude: '181',
+        accuracy: '0',
+      ).errors['longitude'],
       isNotNull,
     );
     for (final value in ['', '-1', 'NaN', 'Infinity']) {
       expect(
-        validateExperimentSample(latitude: '0', longitude: '0', accuracy: value)
-            .errors['accuracy'],
+        validateExperimentSample(
+          latitude: '0',
+          longitude: '0',
+          accuracy: value,
+        ).errors['accuracy'],
         isNotNull,
         reason: value,
       );

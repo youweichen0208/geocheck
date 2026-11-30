@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart' hide Evaluation;
 import 'package:geocheck/app/dependencies.dart';
 import 'package:geocheck/features/laboratory/experiment_models.dart';
 import 'package:geocheck/features/laboratory/experiment_repository.dart';
+
+import '../../support/fake_experiment_repository.dart';
+
 import 'package:geocheck/features/laboratory/lab_page.dart';
 import 'package:geocheck/features/report/report_page.dart';
 import 'package:geocheck/features/settings/settings_store.dart';
@@ -17,7 +20,7 @@ final class _Store implements SettingsStore {
   Future<void> save(AppSettings settings) async {}
 }
 
-final class _Repository implements ExperimentRepository {
+final class _Repository extends FakeExperimentRepository {
   @override
   Future<List<NetworkFixture>> fixtures() async => [
     NetworkFixture(
@@ -78,9 +81,8 @@ void main() {
         GoRoute(path: '/lab', builder: (context, state) => const LabPage()),
         GoRoute(
           path: '/lab/result/:id',
-          builder: (context, state) => ReportPage(
-            experimentId: state.pathParameters['id']!,
-          ),
+          builder: (context, state) =>
+              ReportPage(experimentId: state.pathParameters['id']!),
         ),
       ],
     );

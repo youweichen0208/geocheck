@@ -225,12 +225,12 @@ Evidence: 2026-11-30T14:12:09Z，用户在「(a) 确认，按 revision 1 开始�
 - [x] 切片 2：设备定位与网络预览，独立 Dashboard 状态；Controller/Widget 测试。
 - [x] 切片 3：fixtures、样本表单、幂等创建+评估、报告；DTO/Controller/Widget 测试。
 - [x] 切片 4：历史分页、完整筛选、详情和删除；Repository/Controller/Widget 测试。
-- [ ] 切片 5：相机生命周期、统一水印、JPEG 导出、本地保存、关联上传；渲染/Controller 测试。
-  - 已完成：生命周期控制器与适配器、`WatermarkSpec`/`WatermarkPainter`、JPEG 导出与体积上限。
-  - 未完成：相机页面交互、`/camera/preview` 草稿页、状态为 `evaluated` 的实验选择、`Gal.putImageBytes` 保存、`uploadPhoto` 接线及其 Widget/HTTP 测试。
-- [ ] 切片 6：本地 FastAPI 真实 HTTP 联调、全量静态检查与测试、可运行 Artifact 验证及文档同步。
-  - 已完成：隔离 Compose 实例上 `/healthz`、`/fixtures`、`/network/observe` 的真实 HTTP 探测；Repository 层使用本地 `HttpServer` 覆盖鉴权、DTO、幂等、上传与删除契约。
-  - 未完成：App 到真实后端的端到端运行、相机/相册真机验证、`flutter build` 产物验证。
+- [x] 切片 5：相机生命周期、统一水印、JPEG 导出、本地保存、关联上传；渲染/Controller 测试。
+  - 相机页：权限拒绝/永久拒绝恢复入口、实时水印预览、拍摄、翻转、退后台释放与回前台重建。
+  - `/camera/preview`：只列出 `status=evaluated` 的实验；未关联时上传按钮禁用且控制器拒绝上传；保存与上传使用同一份渲染字节。
+- [x] 切片 6：本地 FastAPI 真实 HTTP 联调、全量静态检查与测试、可运行 Artifact 验证及文档同步。
+  - 真实链路：隔离 Compose 实例上完成创建→评估→水印渲染→上传→服务端哈希比对→详情/列表→删除→404。
+  - 未完成：相机与相册的真机权限验证、`flutter build` 产物验证（见 Delivery）。
 
 ## Delivery
 
@@ -245,18 +245,21 @@ Evidence: 2026-11-30T14:12:09Z，用户在「(a) 确认，按 revision 1 开始�
 | iOS plist 结构 | `plutil -lint ios/Runner/Info.plist` | OK |
 | Android 清单结构 | XML 解析 | OK |
 | 真实后端探测 | 隔离 Compose（项目名 `geocheck-mobile-it`，`127.0.0.1:18080`，数据在 `/tmp`） | `/healthz` 200；`/api/v1/fixtures` 返回 3 条样本；`/api/v1/network/observe` 返回 `private_address` + 脱敏 IP，未伪造 GeoIP 结果 |
+| 照片端到端 | `flutter test test/integration/photo_pipeline_test.dart --dart-define=...` | passed：服务端返回的 `sha256` 等于本地对上传字节计算的值，`size_bytes` 一致；上传后状态 `completed`、详情哈希一致；删除后详情 404，磁盘图片被清理，实验数为 0 |
 
-已确认的行为证据：GPS 拒绝不影响网络结果、网络离线保留 GPS 结果；坐标默认“已隐藏”；报告只展示服务端 `compatible/different/unknown` 与 `rule_version`；表单边界（90/-180/0、空值、NaN、Infinity、越界）就地报错；超时重试复用同一幂等键与采集时间；历史筛选跨页生效、删除失败保留记录；相机退后台释放、回前台重建、离开释放；导出 JPEG 与源图不同且含水印。
+已确认的行为证据（`flutter test` 27 passed，集成测试默认跳过）：GPS 拒绝不影响网络结果、网络离线保留 GPS 结果；坐标默认“已隐藏”；报告只展示服务端 `compatible/different/unknown` 与 `rule_version`；表单边界（90/-180/0、空值、NaN、Infinity、越界）就地报错；超时重试复用同一幂等键与采集时间；历史筛选跨页生效、删除失败保留记录；相机退后台释放、回前台重建、离开释放；导出 JPEG 与源图不同且含水印。
 
 实施偏差：
 
 - 依赖 `connectivity_plus` 锁在 `7.3.1`：`7.3.2` 的 `nm 0.6 → dbus 0.8` 与 `geolocator_linux` 的 `dbus 0.7.3` 冲突。
 - Flutter 3.50 已把 Material/Cupertino 拆成独立包，因此使用 `material_ui` / `cupertino_ui` 直接依赖，而非关闭弃用检查。
-- `image` 与 `gal`、`permission_handler` 已加入依赖，但相册保存路径尚未接线，属切片 5 未完成部分。
+- 相册保存经 `Gal.putImageBytes`；`Gal` 会在首次保存时自行申请权限，失败映射为 `permission_denied`/`save_failed`。
+- 集成测试用 `HttpOverrides.global = null` 关闭测试 binding 的 HTTP 桩，只能指向一次性本地实例，需显式 `--dart-define` 才会运行。
+- 界面未提供“最近照片”入口：当前只做本地保存，没有读取相册的权限与接口，避免放置无效按钮。
 
 未验证 / 未运行：
 
-- 相机页面与照片预览 UI；相册保存；关联上传的端到端流程。
+- 相机、相册在真机上的权限流程与中断恢复（代码与 Widget 测试已覆盖状态机，未在设备上执行）。
 - Android 构建与真机（本机无 Android SDK/adb）；iOS 构建、模拟器与真机（无已安装的 iOS runtime）。
 - ECS、HTTPS、域名备案、发布签名。
 - 200% 字体缩放的实机视觉验收；无障碍读屏（TalkBack/VoiceOver）实测。

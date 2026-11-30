@@ -5,11 +5,17 @@ import 'package:geocheck/features/history/history_controller.dart';
 import 'package:geocheck/features/laboratory/experiment_models.dart';
 import 'package:geocheck/features/laboratory/experiment_repository.dart';
 
-final class _Repository implements ExperimentRepository {
+import '../../support/fake_experiment_repository.dart';
+
+final class _Repository extends FakeExperimentRepository {
   bool failDelete = true;
 
   final records = [
-    _summary('LAB-SYNTHETIC', ExperimentMode.synthetic, ExperimentResult.compatible),
+    _summary(
+      'LAB-SYNTHETIC',
+      ExperimentMode.synthetic,
+      ExperimentResult.compatible,
+    ),
     _summary('LAB-OBSERVED', ExperimentMode.observed, ExperimentResult.unknown),
   ];
 
@@ -63,24 +69,30 @@ void main() {
     );
   });
 
-  test('failed delete preserves records and successful delete removes one', () async {
-    final repository = _Repository();
-    final container = ProviderContainer(
-      overrides: [experimentRepositoryProvider.overrideWithValue(repository)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(historyControllerProvider.notifier);
-    await controller.refresh();
+  test(
+    'failed delete preserves records and successful delete removes one',
+    () async {
+      final repository = _Repository();
+      final container = ProviderContainer(
+        overrides: [experimentRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(historyControllerProvider.notifier);
+      await controller.refresh();
 
-    expect(await controller.delete('LAB-SYNTHETIC'), isFalse);
-    expect(container.read(historyControllerProvider).records.data, hasLength(2));
-    repository.failDelete = false;
-    expect(await controller.delete('LAB-SYNTHETIC'), isTrue);
-    expect(
-      container.read(historyControllerProvider).records.data?.single.id,
-      'LAB-OBSERVED',
-    );
-  });
+      expect(await controller.delete('LAB-SYNTHETIC'), isFalse);
+      expect(
+        container.read(historyControllerProvider).records.data,
+        hasLength(2),
+      );
+      repository.failDelete = false;
+      expect(await controller.delete('LAB-SYNTHETIC'), isTrue);
+      expect(
+        container.read(historyControllerProvider).records.data?.single.id,
+        'LAB-OBSERVED',
+      );
+    },
+  );
 }
 
 ExperimentSummary _summary(

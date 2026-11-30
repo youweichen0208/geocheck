@@ -5,6 +5,9 @@ import 'package:geocheck/features/history/history_detail_page.dart';
 import 'package:geocheck/features/history/history_page.dart';
 import 'package:geocheck/features/laboratory/experiment_models.dart';
 import 'package:geocheck/features/laboratory/experiment_repository.dart';
+
+import '../../support/fake_experiment_repository.dart';
+
 import 'package:geocheck/features/settings/settings_store.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,10 +20,12 @@ final class _Store implements SettingsStore {
   Future<void> save(AppSettings settings) async {}
 }
 
-final class _Repository implements ExperimentRepository {
+final class _Repository extends FakeExperimentRepository {
   @override
   Future<ExperimentPage> page({int limit = 50, String? cursor}) async {
-    if (cursor != null) return const ExperimentPage(items: [], nextCursor: null);
+    if (cursor != null) {
+      return const ExperimentPage(items: [], nextCursor: null);
+    }
     return ExperimentPage(
       items: [
         _summary('LAB-SYNTHETIC', ExperimentMode.synthetic),
@@ -71,12 +76,14 @@ void main() {
     final router = GoRouter(
       initialLocation: '/history',
       routes: [
-        GoRoute(path: '/history', builder: (context, state) => const HistoryPage()),
+        GoRoute(
+          path: '/history',
+          builder: (context, state) => const HistoryPage(),
+        ),
         GoRoute(
           path: '/history/:id',
-          builder: (context, state) => HistoryDetailPage(
-            experimentId: state.pathParameters['id']!,
-          ),
+          builder: (context, state) =>
+              HistoryDetailPage(experimentId: state.pathParameters['id']!),
         ),
       ],
     );

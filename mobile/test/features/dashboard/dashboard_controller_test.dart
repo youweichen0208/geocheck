@@ -10,10 +10,7 @@ import 'package:geocheck/features/dashboard/observation_repository.dart';
 final class _DeniedLocation implements DeviceLocationProvider {
   @override
   Future<DeviceLocationObservation> read() {
-    throw const LocationReadException(
-      'permanently_denied',
-      '定位权限已永久拒绝',
-    );
+    throw const LocationReadException('permanently_denied', '定位权限已永久拒绝');
   }
 }
 
@@ -80,9 +77,7 @@ void main() {
     );
     final container = ProviderContainer(
       overrides: [
-        deviceLocationProvider.overrideWithValue(
-          _FixedLocation(location),
-        ),
+        deviceLocationProvider.overrideWithValue(_FixedLocation(location)),
         observationRepositoryProvider.overrideWithValue(_OfflineObservations()),
       ],
     );

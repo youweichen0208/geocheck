@@ -25,6 +25,7 @@ dependencies:
   gal: ^3.0.1
   permission_handler: ^13.0.2
   http_parser: ^4.1.2
+  crypto: ^3.0.8
   shared_preferences: ^2.5.6
   flutter_secure_storage: ^11.2.0
 

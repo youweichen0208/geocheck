@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geocheck/core/network/api_client.dart';
 import 'package:geocheck/features/laboratory/experiment_models.dart';
 import 'package:geocheck/features/laboratory/experiment_repository.dart';
+
+import '../../support/fake_experiment_repository.dart';
+
 import 'package:geocheck/features/laboratory/lab_controller.dart';
 
 final class _Attempt {
@@ -12,7 +15,7 @@ final class _Attempt {
   final ExperimentLocationSample sample;
 }
 
-final class _RetryRepository implements ExperimentRepository {
+final class _RetryRepository extends FakeExperimentRepository {
   final attempts = <_Attempt>[];
 
   @override
@@ -43,35 +46,38 @@ final class _RetryRepository implements ExperimentRepository {
 }
 
 void main() {
-  test('retry after timeout reuses the key and original captured timestamp', () async {
-    final repository = _RetryRepository();
-    final container = ProviderContainer(
-      overrides: [experimentRepositoryProvider.overrideWithValue(repository)],
-    );
-    addTearDown(container.dispose);
-    final controller = container.read(labControllerProvider.notifier);
-    controller.selectFixture('fx-tokyo-01');
+  test(
+    'retry after timeout reuses the key and original captured timestamp',
+    () async {
+      final repository = _RetryRepository();
+      final container = ProviderContainer(
+        overrides: [experimentRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(labControllerProvider.notifier);
+      controller.selectFixture('fx-tokyo-01');
 
-    final first = await controller.submit(
-      latitude: '35.68',
-      longitude: '139.76',
-      accuracy: '30',
-    );
-    final second = await controller.submit(
-      latitude: '35.68',
-      longitude: '139.76',
-      accuracy: '30',
-    );
+      final first = await controller.submit(
+        latitude: '35.68',
+        longitude: '139.76',
+        accuracy: '30',
+      );
+      final second = await controller.submit(
+        latitude: '35.68',
+        longitude: '139.76',
+        accuracy: '30',
+      );
 
-    expect(first, isNull);
-    expect(second, isNotNull);
-    expect(repository.attempts, hasLength(2));
-    expect(repository.attempts[0].key, repository.attempts[1].key);
-    expect(
-      repository.attempts[0].sample.capturedAt,
-      repository.attempts[1].sample.capturedAt,
-    );
-  });
+      expect(first, isNull);
+      expect(second, isNotNull);
+      expect(repository.attempts, hasLength(2));
+      expect(repository.attempts[0].key, repository.attempts[1].key);
+      expect(
+        repository.attempts[0].sample.capturedAt,
+        repository.attempts[1].sample.capturedAt,
+      );
+    },
+  );
 
   test('invalid form never reaches the repository', () async {
     final repository = _RetryRepository();

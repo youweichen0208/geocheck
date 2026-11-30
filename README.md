@@ -18,7 +18,7 @@
 | 服务端（FastAPI + SQLite + GeoLite2） | 已实现 |
 | 本机 Docker Compose 部署 | 已实现 |
 | 保留策略任务（默认 7 天） | 已实现 |
-| Flutter 客户端（定位 / 水印相机 / 历史） | **未实现**：本机缺 Flutter、Android SDK、Xcode |
+| Flutter 客户端（定位 / 水印相机 / 历史） | **部分实现**：`mobile/` 已有四 Tab、观测、实验、记录、相机与照片预览；`flutter analyze` 无问题、`flutter test` 27 passed / 1 skipped；Android/iOS 构建与真机未验证 |
 | 阿里云 ECS 部署与 HTTPS | **未开始**：参数待实测 |
 
 ## 服务端
@@ -60,9 +60,29 @@ docker compose up -d --build
 ```text
 server/            FastAPI 服务端（api / models / repositories / services / core）
 server/tests/      pytest 用例与测试数据
+mobile/            Flutter 客户端（lib/features、test/）
 deploy/            compose.yaml、nginx 配置、环境变量样例
-docs/              architecture.md（方案）、api.md（接口）、changes/（设计记录）
+docs/              architecture.md（方案）、api.md（接口）、frontend-design.md、changes/（设计记录）
 ```
+
+## 客户端
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze
+flutter test                    # 集成测试默认跳过
+```
+
+真实后端的水印上传链路需显式指定本地实例（会创建并删除一条实验）：
+
+```bash
+flutter test test/integration/photo_pipeline_test.dart \
+  --dart-define=GEOCHECK_IT_URL=http://127.0.0.1:8080 \
+  --dart-define=GEOCHECK_IT_TOKEN=<本机测试 token>
+```
+
+客户端设计与实施状态见 `docs/changes/mobile-frontend/design.md`。
 
 ## 数据库升级与回退
 

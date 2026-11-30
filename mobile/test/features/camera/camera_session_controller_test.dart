@@ -52,12 +52,18 @@ void main() {
     final controller = container.read(cameraSessionControllerProvider.notifier);
 
     await controller.setActive(true);
-    expect(container.read(cameraSessionControllerProvider).phase, CameraPhase.ready);
+    expect(
+      container.read(cameraSessionControllerProvider).phase,
+      CameraPhase.ready,
+    );
     expect(adapter.sessions.single.initialized, isTrue);
 
     await controller.handleAppLifecycle(AppLifecycleState.paused);
     expect(adapter.sessions.single.disposed, isTrue);
-    expect(container.read(cameraSessionControllerProvider).phase, CameraPhase.inactive);
+    expect(
+      container.read(cameraSessionControllerProvider).phase,
+      CameraPhase.inactive,
+    );
 
     await controller.handleAppLifecycle(AppLifecycleState.resumed);
     expect(adapter.sessions, hasLength(2));

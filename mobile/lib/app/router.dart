@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocheck/features/camera/camera_page.dart';
+import 'package:geocheck/features/camera/photo_draft_controller.dart';
+import 'package:geocheck/features/camera/photo_preview_page.dart';
 import 'package:geocheck/features/dashboard/dashboard_page.dart';
 import 'package:geocheck/features/history/history_detail_page.dart';
 import 'package:geocheck/features/history/history_page.dart';
@@ -45,6 +47,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/camera',
                 builder: (context, state) => const CameraPage(),
+                routes: [
+                  GoRoute(
+                    path: 'preview',
+                    redirect: (context, state) {
+                      // A preview without an in-memory draft must not exist.
+                      if (ref.read(photoDraftControllerProvider) == null) {
+                        return '/camera';
+                      }
+                      return null;
+                    },
+                    builder: (context, state) => const PhotoPreviewPage(),
+                  ),
+                ],
               ),
             ],
           ),

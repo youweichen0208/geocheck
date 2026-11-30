@@ -82,6 +82,7 @@ final class CameraSessionController extends Notifier<CameraSessionState> {
     if (!_active) return;
     final generation = ++_generation;
     await _disposeSession();
+    if (!ref.mounted) return;
     state = CameraSessionState(phase: CameraPhase.loading, deviceId: _deviceId);
     CameraSession? opening;
     try {
@@ -103,6 +104,11 @@ final class CameraSessionController extends Notifier<CameraSessionState> {
         return;
       }
       _session = opening;
+      if (!ref.mounted) {
+        _session = null;
+        await opening.dispose();
+        return;
+      }
       state = CameraSessionState(
         phase: CameraPhase.ready,
         session: opening,
@@ -111,7 +117,7 @@ final class CameraSessionController extends Notifier<CameraSessionState> {
       );
     } on Object catch (error) {
       if (opening != null) await opening.dispose();
-      if (generation != _generation || !_active) return;
+      if (generation != _generation || !_active || !ref.mounted) return;
       state = CameraSessionState(
         phase: error is CameraAccessException && error.code == 'denied'
             ? CameraPhase.permissionDenied
@@ -129,7 +135,9 @@ final class CameraSessionController extends Notifier<CameraSessionState> {
   Future<void> _release() async {
     ++_generation;
     await _disposeSession();
-    state = const CameraSessionState(phase: CameraPhase.inactive);
+    if (ref.mounted) {
+      state = const CameraSessionState(phase: CameraPhase.inactive);
+    }
   }
 
   Future<void> _disposeSession() async {

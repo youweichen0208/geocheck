@@ -1,0 +1,36 @@
+# Flutter/Dart tooling
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android local state
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+*.jks
+*.keystore
+key.properties
+
+# iOS local state
+ios/.symlinks/
+ios/Pods/
+ios/Flutter/ephemeral/
+ios/Flutter/flutter_export_environment.sh
+ios/build/
+ios/.generated/
+
+# IDE and OS
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Local coverage and integration artifacts
+coverage/
+integration_test/artifacts/

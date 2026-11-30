@@ -31,3 +31,6 @@ deploy/logs/
 htmlcov/
 coverage.xml
 .DS_Store
+
+# Local Flutter SDK and downloaded toolchains.
+/.tooling/

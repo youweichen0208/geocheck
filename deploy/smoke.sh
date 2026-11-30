@@ -5,10 +5,18 @@ set -euo pipefail
 
 BASE="${1:-http://localhost:8080}"
 ENV_FILE="$(dirname "$0")/.env"
-TOKEN="$(grep -E '^API_TOKEN=' "$ENV_FILE" | cut -d= -f2-)"
+TOKEN="${API_TOKEN:-$(grep -E '^API_TOKEN=' "$ENV_FILE" | cut -d= -f2-)}"
 AUTH="Authorization: Bearer ${TOKEN}"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+ID=""; SYN_ID=""; NEG_ID=""
+cleanup() {
+  for resource in "$ID" "$SYN_ID" "$NEG_ID"; do
+    if [ -n "$resource" ]; then curl -s -X DELETE -H "$AUTH" "$BASE/api/v1/experiments/$resource" >/dev/null || true; fi
+  done
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+RUN_KEY="smoke-$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
 
 # Real 1x1 JPEG: the server checks the SOI marker before storing.
 JPEG_B64="/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPDc0NDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=="
@@ -33,7 +41,7 @@ check "observation is preview only" "$(echo "$OBS" | json "['preview_only']")" "
 
 printf '\n== observed experiment: server-side sample ==\n'
 CREATE=$(curl -s -X POST "$BASE/api/v1/experiments" -H "$AUTH" -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: smoke-observed-1' -d '{
+  -H "Idempotency-Key: $RUN_KEY" -d '{
     "mode":"observed",
     "location":{"lat":30.29,"lon":120.16,"accuracy_m":25,"source":"device",
                 "permission_state":"granted","captured_at":"2026-11-29T10:00:00Z"}}')
@@ -45,7 +53,7 @@ check "no fixture on observed experiments" \
 
 printf '\n== idempotency ==\n'
 REPLAY=$(curl -s -o "$TMP/replay.json" -w '%{http_code}' -X POST "$BASE/api/v1/experiments" \
-  -H "$AUTH" -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-observed-1' -d '{
+  -H "$AUTH" -H 'Content-Type: application/json' -H "Idempotency-Key: $RUN_KEY" -d '{
     "mode":"observed",
     "location":{"lat":30.29,"lon":120.16,"accuracy_m":25,"source":"device",
                 "permission_state":"granted","captured_at":"2026-11-29T10:00:00Z"}}')
@@ -53,7 +61,7 @@ check "replay answers 200" "$REPLAY" "200"
 check "replay returns the same resource" "$(json "['id']" < "$TMP/replay.json")" "$ID"
 check "same key, different payload conflicts" \
   "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/experiments" -H "$AUTH" \
-      -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-observed-1' \
+      -H 'Content-Type: application/json' -H "Idempotency-Key: $RUN_KEY" \
       -d '{"mode":"synthetic","fixture_id":"fx-tokyo-01"}')" "409"
 
 printf '\n== synthetic experiment & rule engine ==\n'

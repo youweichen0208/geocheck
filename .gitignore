@@ -10,3 +10,4 @@ deploy/data/
 # Secrets
 deploy/.env
 .env
+deploy/logs/

@@ -68,7 +68,7 @@ IP 解析规则：`TRUSTED_PROXY_COUNT=0`（默认）完全忽略 `X-Forwarded-F
 
 ## POST /api/v1/experiments/{id}/evaluate
 
-空请求体。写入一条 `evaluations` 记录并把实验状态改为 `evaluated`；重复评估会追加历史记录。
+空请求体。写入一条 `evaluations` 记录并把未完成实验状态改为 `evaluated`；重复评估会追加历史记录。
 
 ```json
 {"result":"compatible","distance_km":6.279,"rule_version":"geocheck-rule/1",
@@ -80,7 +80,7 @@ IP 解析规则：`TRUSTED_PROXY_COUNT=0`（默认）完全忽略 `X-Forwarded-F
 
 ## POST /api/v1/experiments/{id}/photo
 
-`multipart/form-data`，字段名 `file`；仅 `image/jpeg`，≤ `MAX_UPLOAD_BYTES`（默认 10 MB），校验 JPEG 头部。
+`multipart/form-data`，字段名 `file`；仅 `image/jpeg`，≤ `MAX_UPLOAD_BYTES`（默认 10 MB），完整解码校验 JPEG。
 
 `201 {"sha256":"...","size_bytes":143210,"created_at":"..."}`，实验状态改为 `completed`。
 重复上传 `409 photo_exists`（`photos.experiment_id` 唯一）；类型不符 `415`；超限 `413`。
@@ -103,4 +103,15 @@ IP 解析规则：`TRUSTED_PROXY_COUNT=0`（默认）完全忽略 `X-Forwarded-F
 
 ## DELETE /api/v1/experiments/{id}
 
-`204`，同时删除关联样本、评估记录与磁盘图片文件。
+`204`，事务删除关联样本和评估记录，登记磁盘图片清理任务。
+## 可靠性契约
+
+创建与上传均支持 `Idempotency-Key`（1–128 个可见 ASCII 字符，不含空格）。键按 owner 和操作隔离；首次成功 201，同键同内容返回首次响应快照与 200，同键不同内容返回 409。上传指纹包含实验 ID 和原始字节 SHA-256，重放不写文件；创建重放不重新观测网络。删除及过期后清除快照，保留最小删除标记，保护期内返回 `410 resource_deleted`；`TOMBSTONE_DAYS` 默认 7，期满由每分钟任务清理。
+
+有定位时 `location.permission_state` 必须为 `granted`，顶层权限可省略，提供时必须一致；无定位时顶层权限必须为 `denied` 或 `unavailable`。`captured_at` 必须是合法带时区时间，归一化为 UTC；非法时间、游标和幂等键返回结构化 422。
+
+上传前必须已评估，否则 `409 invalid_state`。JPEG 经过完整解码，拒绝损坏、截断和仅有魔数的文件；原始字节用于存储及哈希。默认字节上限 10 MB，`MAX_IMAGE_PIXELS` 默认 25000000。无键重复上传仍返回 `409 photo_exists`。完成后重新评估追加历史，状态保持 `completed`。
+
+`compatible` 表示“在规则容差内相容”，不表示位置相同；容差算法及 `geocheck-rule/1` 保持不变。
+
+删除先原子提交资源删除与文件清理任务，再尝试删除磁盘文件；失败每分钟重试。SQLite 写锁等待超时返回 `503 database_busy`，客户端可退避后用原幂等键重试。

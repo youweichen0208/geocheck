@@ -26,8 +26,8 @@
 ```bash
 cd server
 uv sync                      # 首次
-uv run pytest                # 70 passed, 1 skipped
-uv run uvicorn app.main:create_app --factory --port 8000
+uv run pytest                # GeoIP 缺库时相关测试跳过
+uv run uvicorn --no-proxy-headers --no-access-log app.main:create_app --factory --port 8000
 ```
 
 必填环境变量：`API_TOKEN`、`IP_HASH_SALT`。其余见 `app/core/config.py`。
@@ -48,7 +48,7 @@ docker compose up -d --build
 - `api` 不暴露端口，因为容器内设了 `TRUSTED_PROXY_COUNT=1`。
 - nginx 用 `$remote_addr` **覆盖** `X-Forwarded-For`，客户端伪造的转发头不会进入应用。
 - 数据在 `deploy/data/`（SQLite + 图片），已加入 `.gitignore`。
-- `retention` 旁容器每日执行删除过期实验与文件；`docker compose run --rm retention python -m app.retention --once` 可手动跑一次。
+- `retention` 旁容器每分钟执行删除过期实验与文件；`docker compose run --rm retention python -m app.retention --once` 可手动跑一次。
 
 本机未配 TLS（HTTP 8080）。域名、证书与备案留给 ECS 阶段。
 
@@ -63,3 +63,22 @@ server/tests/      pytest 用例与测试数据
 deploy/            compose.yaml、nginx 配置、环境变量样例
 docs/              architecture.md（方案）、api.md（接口）、changes/（设计记录）
 ```
+
+## 数据库升级与回退
+
+空目录启动自动通过 Alembic 初始化。已有旧库必须停写后显式迁移；不应直接重启新版服务尝试升级。
+
+```bash
+cd deploy
+docker compose stop api retention
+# 同一份备份包含 SQLite、图片及 GeoIP 文件；写入进程必须保持停止。
+backup="geocheck-backup-$(date +%Y%m%d-%H%M%S).tar"
+tar -cf "$backup" data
+docker compose build
+docker compose run --rm --no-deps api python -m app.migrate
+docker compose up -d
+```
+
+迁移遇到无法恢复的记录会输出记录 ID 和原因并回滚；修复诊断后可重跑。回退时停止 api/retention，保留失败目录，恢复同一份 data 备份并使用对应旧版本镜像；不能仅回退代码或单独恢复数据库。
+
+Nginx 访问日志仅记录请求 ID、方法、状态及耗时。错误日志独立存于 `deploy/logs/nginx`，按 UTC 日 copy/truncate 轮转，删除七天前归档；轮转瞬间并发错误日志可能少量丢失。`DATA_PATH`、`NGINX_LOG_PATH` 可用于隔离验收目录。官方 Uvicorn 入口关闭自动代理头处理及原始访问日志。

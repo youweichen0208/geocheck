@@ -1,15 +1,22 @@
 import hashlib
 
-import pytest
-
 from factories import ONE_PIXEL_JPEG, SYNTHETIC_TOKYO
 
 
 def create(api, auth):
-    return api.post("/api/v1/experiments", json=SYNTHETIC_TOKYO, headers=auth).json()
+    result = api.post("/api/v1/experiments", json=SYNTHETIC_TOKYO, headers=auth).json()
+    assert (
+        api.post(
+            f"/api/v1/experiments/{result['id']}/evaluate", headers=auth
+        ).status_code
+        == 200
+    )
+    return result
 
 
-def upload(api, auth, experiment_id, content=None, content_type="image/jpeg", headers=None):
+def upload(
+    api, auth, experiment_id, content=None, content_type="image/jpeg", headers=None
+):
     return api.post(
         f"/api/v1/experiments/{experiment_id}/photo",
         files={"file": ("photo.jpg", content or ONE_PIXEL_JPEG, content_type)},
@@ -61,7 +68,9 @@ def test_duplicate_upload_is_rejected(api, auth, tmp_path):
 def test_upload_over_the_limit_is_rejected(api, auth, tmp_path):
     experiment = create(api, auth)
 
-    response = upload(api, auth, experiment["id"], content=b"\xff\xd8\xff" + b"0" * (11 * 1024 * 1024))
+    response = upload(
+        api, auth, experiment["id"], content=b"\xff\xd8\xff" + b"0" * (11 * 1024 * 1024)
+    )
 
     assert response.status_code == 413
     assert stored_files(tmp_path) == []
@@ -92,7 +101,10 @@ def test_delete_removes_the_stored_file(api, auth, tmp_path):
     experiment = create(api, auth)
     upload(api, auth, experiment["id"])
 
-    assert api.delete(f"/api/v1/experiments/{experiment['id']}", headers=auth).status_code == 204
+    assert (
+        api.delete(f"/api/v1/experiments/{experiment['id']}", headers=auth).status_code
+        == 204
+    )
     assert stored_files(tmp_path) == []
 
 
@@ -105,3 +117,28 @@ def test_upload_requires_auth(api, auth):
     )
 
     assert response.status_code == 401
+
+
+def test_upload_requires_evaluation(api, auth):
+    experiment = api.post(
+        "/api/v1/experiments", json=SYNTHETIC_TOKYO, headers=auth
+    ).json()
+    response = upload(api, auth, experiment["id"])
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "invalid_state"
+
+
+def test_reevaluation_keeps_completed(api, auth):
+    experiment = create(api, auth)
+    assert upload(api, auth, experiment["id"]).status_code == 201
+    path = f"/api/v1/experiments/{experiment['id']}"
+    assert api.post(path + "/evaluate", headers=auth).status_code == 200
+    assert api.get(path, headers=auth).json()["status"] == "completed"
+
+
+def test_corrupt_jpeg_is_rejected(api, auth):
+    experiment = create(api, auth)
+    assert (
+        upload(api, auth, experiment["id"], content=b"\xff\xd8\xffgarbage").status_code
+        == 415
+    )

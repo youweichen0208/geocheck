@@ -159,7 +159,7 @@ geocheck-lab/
 | size_bytes | INTEGER | NOT NULL，`CHECK (size_bytes > 0)` |
 | created_at | TEXT | NOT NULL |
 
-UNIQUE(experiment_id) 落实 md 的「创建与上传支持幂等键」：同一实验重复上传返回同一记录或 409，不产生第二个文件。
+UNIQUE(experiment_id) 保证每个实验只有一张照片；上传幂等由独立的 upload_photo scope、请求指纹与响应快照实现。
 
 ### 2.1 observed 网络样本的采集时点（r2 决策）
 
@@ -322,7 +322,7 @@ def evaluate(gps: GpsSample | None, geoip: GeoIpSample | None) -> Evaluation
 
 #### 幂等语义
 
-- 请求头 `Idempotency-Key` 存在时，`(owner_id, key)` 唯一。同键重放返回首次结果的完整响应体与 `200`/`201`（按首次状态码记录于 `idempotency_records` 辅助表：`owner_id, key, scope, resource_id, status_code, created_at`）。
+- 请求头 `Idempotency-Key` 存在时，`(owner_id, key, scope)` 唯一。首次成功返回 201，同键重放返回首次结果的完整响应体与 `200`（按首次状态码记录于 `idempotency_records` 辅助表：`owner_id, key, scope, resource_id, status_code, created_at`）。
 - 同键不同请求体 → `409 idempotency_conflict`（比较规范化 JSON 的 SHA-256）。
 - 未带键时 POST 不幂等；照片上传仍受 `UNIQUE(experiment_id)` 保护。
 
@@ -353,7 +353,7 @@ def evaluate(gps: GpsSample | None, geoip: GeoIpSample | None) -> Evaluation
 | 上传上限 | Nginx `client_max_body_size 12m`；FastAPI 校验 ≤ 10 MB，且仅接受 `image/jpeg` |
 | 频率限制 | Nginx `limit_req zone=api burst=20 nodelay rate=10r/s` |
 | 日志 | `log-driver json-file`, `max-size=10m`, `max-file=3` |
-| 保留 | `RETENTION_DAYS=7`，定时任务每日删除过期实验（含文件），备份同策略 |
+| 保留 | `RETENTION_DAYS=7`，定时任务每分钟删除过期实验（含文件），备份同策略 |
 | 环境变量 | `API_TOKEN`、`IP_HASH_SALT`、`TRUSTED_PROXY_COUNT`（默认 `0`，compose 中为 `1`）、`RETENTION_DAYS=7`、`MAX_UPLOAD_BYTES=10485760` |
 | 保留任务 | 不在 uvicorn 内起后台线程（单进程无调度器）；`deploy/compose.yaml` 中用同镜像的 `retention` 旁容器跑 `python -m app.retention` |
 | 备份 | 每日 `sqlite3 .backup` + `photos/` 打包，恢复演练一次 |
@@ -435,12 +435,12 @@ Evidence: 会话内用户确认
 
 ## 偏差记录
 
-- 未引入 Alembic：POC 用 SQLAlchemy `create_all()` + SQLite `CHECK` 建表，schema 演进在 M4 前补迁移。
+- 已引入 Alembic：0001 为原 schema 基线，0002 增加可靠性字段和文件清理任务。
 - 缝合点沿用 r1 §8 与上方 Implementation，实施中不新增未约定的缝合点。
 - `idempotency_records` 增加 `request_hash`：没有它就区分不了「同键同体」（返回 200）与「同键异体」（409）。
 - 新增错误码 `client_ip_unavailable`（422）：observed 实验拿不到对端 IP 时拒绝创建，而不是写入空 IP 行；`masked_ip` 的 NOT NULL 约束因此不必放宽。
 - `mask_ip` 按 r1 示例实现为保留前三段（`203.0.113.x`），与「保留前两段」的文字描述不一致，取示例。
-- 照片上传先查「已存在照片」再查类型，因此已有照片的实验重复上传返回 409 而非 415。
+- 照片先读取、校验和计算哈希，再在写事务内检查重放、资源及状态。无键重复有效 JPEG 返回 409。
 - nginx 端口只绑 `127.0.0.1`：真机联调时观察到外部地址探测 `/api/student`，本机 POC 不应暴露到所有网卡。
 - 基础镜像可覆盖（`PYTHON_IMAGE` / `NGINX_IMAGE`）：本机 Docker Hub 不可达，实际用 ECR 镜像与本地 `nginx:stable-alpine` 构建。
 
@@ -452,7 +452,7 @@ Evidence: 会话内用户确认
 
 | 检查 | 结果 |
 |---|---|
-| `uv run pytest` | 70 passed, 1 skipped |
+| `uv run pytest` | 92 passed, 1 skipped |
 | `docker compose up -d --build` | api healthy、nginx、retention 均运行 |
 | `deploy/smoke.sh`（经 nginx 的真实 HTTP） | 全部 PASS（鉴权 401、伪造 XFF 被丢弃、observed 服务端采集、幂等重放 200 与冲突 409、规则 compatible、校验 422、照片 201/409/415/413、删除 204→404） |
 | 删除是否清磁盘 | 照片数 3 → 上传后 4 → 删除后 3 |
@@ -464,3 +464,29 @@ Evidence: 会话内用户确认
 - **真实 GeoLite2 库**：`test_public_peer_resolves_against_real_database` 保持 skip。本机 GitHub 不可达，GeoLite2 需许可下载；地理映射逻辑由注入桩覆盖，第三方库格式未验证。
 - **ECS 部署、HTTPS、备案**：未开始，参数仍为「待实测」。
 - **Flutter 客户端**：未开始。
+
+
+## 后端可靠性修订（2026-11-30）
+
+保留单实例 FastAPI、SQLite、共享令牌和现有规则版本。服务层控制写事务，使用 BEGIN IMMEDIATE 串行化 API 与保留进程写入。同步处理器在线程池执行数据库、JPEG 解码和磁盘工作。创建及上传原子保存幂等快照，删除清除快照并留下默认七天删除标记。上传使用独立文件名，提交失败补偿删除；持久化文件清理队列每分钟重试，超过一小时的无引用图片由孤立文件扫描回收。
+
+Alembic 0001 固定旧 schema，0002 增加快照、删除标记和清理队列。升级已有库须停写并配套备份数据库及图片，迁移恢复可重建创建响应，无法修复时输出诊断。Flutter、水印客户端及 ECS 仍属后续里程碑。接口细节见 docs/api.md，升级与回退操作见 README.md。
+
+### 可靠性计划验收证据
+
+2026-11-30，使用临时数据库、固定旧 schema 样本及独立 `geocheck-acceptance` Compose project，未升级已有实例的数据目录。
+
+| 计划要求 | 证据 |
+|---|---|
+| 原子创建、短写事务、跨进程互斥、锁超时 503 | `test_create_commit_failure_is_atomic`、`test_cross_process_writer_lock`、`test_lock_timeout_is_retryable`、`test_commit_lock_timeout_rolls_back` |
+| 并发上传不覆盖、数据库哈希等于文件哈希 | `test_different_concurrent_photos_never_overwrite`、`test_upload_replay_and_delete` |
+| 创建/上传同键重放、不同内容冲突、固定响应快照 | `test_concurrent_create`、`test_snapshot_and_tombstone`、`test_upload_fingerprint_includes_resource_and_bytes` 及既有幂等冲突测试 |
+| 删除/过期保护、清除快照、保护期结束清理 | `test_snapshot_and_tombstone`、`test_expiry_clears_snapshot_and_tombstone_can_expire` |
+| 文件删除失败重试、提交失败补偿、进程中断孤立文件回收 | `test_cleanup_failure_is_retried`、`test_commit_failure_cleans_upload`、`test_orphan_sweep_preserves_recent_files` |
+| 状态、权限、时间、游标、键、JPEG、字节/像素边界 | `test_photos.py`、`test_invalid_inputs_are_structured`、`test_utc_normalization_and_permission_agreement`、`test_pixels_and_truncation_rejected` |
+| 旧库升级保留记录/照片引用、可重复执行、配套恢复、异常诊断 | `test_migrations.py` |
+| 官方代理链路 | Dockerfile 使用 `--no-proxy-headers --no-access-log`；实际容器内 Uvicorn 对非法 XFF 保留 socket 对端 `127.0.0.x`，Nginx 冒烟拒绝伪造 `8.8.8.8` |
+| 日志最小化与保留 | 实际 HTTP 请求的三条日志均匹配“32位请求ID GET 200 耗时”，不含查询参数/IP；保留容器 `--once` 验证跨日归档及七天前日志删除；`test_log_retention.py` |
+| 可重复冒烟与清理 | 隔离环境多次运行 `deploy/smoke.sh` 全部通过，运行后 experiments 数量为零 |
+
+全量测试 92 passed、1 skipped（缺 GeoIP 测试数据库），存在一条上游 Starlette/httpx 弃用提示。数据库和图片升级/回退操作见 README；生产实例未在本轮自动迁移。Nginx 错误日志 copy/truncate 轮转存在瞬间少量日志丢失窗口，已在启动说明记录。

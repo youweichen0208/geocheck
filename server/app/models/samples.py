@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -11,7 +19,10 @@ class LocationSample(Base):
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     experiment_id: Mapped[str] = mapped_column(
-        String(26), ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False, unique=True
+        String(26),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
     )
     lat: Mapped[float] = mapped_column(Float, nullable=False)
     lon: Mapped[float] = mapped_column(Float, nullable=False)
@@ -37,7 +48,10 @@ class NetworkSample(Base):
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     experiment_id: Mapped[str] = mapped_column(
-        String(26), ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False, unique=True
+        String(26),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
     )
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     masked_ip: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -60,9 +74,7 @@ class NetworkSample(Base):
             " OR (source = 'server_observed' AND fixture_id IS NULL)",
             name="ck_network_fixture_pairing",
         ),
-        CheckConstraint(
-            "lat IS NULL OR lat BETWEEN -90 AND 90", name="ck_network_lat"
-        ),
+        CheckConstraint("lat IS NULL OR lat BETWEEN -90 AND 90", name="ck_network_lat"),
         CheckConstraint(
             "lon IS NULL OR lon BETWEEN -180 AND 180", name="ck_network_lon"
         ),
@@ -77,7 +89,10 @@ class Evaluation(Base):
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     experiment_id: Mapped[str] = mapped_column(
-        String(26), ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False, index=True
+        String(26),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     result: Mapped[str] = mapped_column(String(16), nullable=False)
     distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -87,7 +102,8 @@ class Evaluation(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "result IN ('compatible', 'different', 'unknown')", name="ck_evaluation_result"
+            "result IN ('compatible', 'different', 'unknown')",
+            name="ck_evaluation_result",
         ),
         CheckConstraint(
             "result = 'unknown' OR distance_km IS NOT NULL",
@@ -104,6 +120,8 @@ class IdempotencyRecord(Base):
     key: Mapped[str] = mapped_column(String(128), nullable=False)
     scope: Mapped[str] = mapped_column(String(32), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(26), nullable=False)
+    response_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deleted_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -112,12 +130,16 @@ class IdempotencyRecord(Base):
         UniqueConstraint("owner_id", "key", "scope", name="uq_idempotency_scope"),
     )
 
+
 class Photo(Base):
     __tablename__ = "photos"
 
     id: Mapped[str] = mapped_column(String(26), primary_key=True)
     experiment_id: Mapped[str] = mapped_column(
-        String(26), ForeignKey("experiments.id", ondelete="CASCADE"), nullable=False, unique=True
+        String(26),
+        ForeignKey("experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
     )
     storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -128,3 +150,9 @@ class Photo(Base):
         CheckConstraint("size_bytes > 0", name="ck_photo_size"),
         CheckConstraint("length(sha256) = 64", name="ck_photo_sha256"),
     )
+
+
+class FileCleanup(Base):
+    __tablename__ = "file_cleanup"
+    storage_key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False)

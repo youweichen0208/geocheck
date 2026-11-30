@@ -7,6 +7,9 @@ x-api-env: &api-env
   RETENTION_DAYS: "${RETENTION_DAYS:-7}"
   MAX_UPLOAD_BYTES: "${MAX_UPLOAD_BYTES:-10485760}"
   DATA_DIR: /data
+  NGINX_LOG_DIR: /nginx-logs
+  TOMBSTONE_DAYS: "${TOMBSTONE_DAYS:-7}"
+  MAX_IMAGE_PIXELS: "${MAX_IMAGE_PIXELS:-25000000}"
 
 x-api-service: &api-service
   build:
@@ -14,7 +17,8 @@ x-api-service: &api-service
     args:
       PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
   volumes:
-    - ./data:/data
+    - ${DATA_PATH:-./data}:/data
+    - ${NGINX_LOG_PATH:-./logs/nginx}:/nginx-logs
   environment: *api-env
   logging:
     driver: json-file
@@ -48,6 +52,7 @@ services:
       # Loopback only: this is a local POC and the host is on a scanned network.
       - "127.0.0.1:${HTTP_PORT:-8080}:80"
     volumes:
+      - ${NGINX_LOG_PATH:-./logs/nginx}:/privacy-logs
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       api:

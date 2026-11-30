@@ -14,8 +14,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 
 COPY app ./app
+COPY migrations ./migrations
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:create_app", "--factory", \
+CMD ["uvicorn", "--no-proxy-headers", "--no-access-log", "app.main:create_app", "--factory", \
      "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

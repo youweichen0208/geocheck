@@ -22,11 +22,21 @@ def encode_cursor(created_at: str, experiment_id: str) -> str:
 
 
 def decode_cursor(cursor: str) -> tuple[str, str]:
-    padded = cursor + "=" * (-len(cursor) % 4)
-    created_at, _, experiment_id = (
-        base64.urlsafe_b64decode(padded.encode()).decode().partition("|")
-    )
-    return created_at, experiment_id
+    from datetime import datetime
+
+    from app.core.errors import ApiError
+
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        created_at, experiment_id = (
+            base64.b64decode(padded, altchars=b"-_", validate=True).decode().split("|")
+        )
+        datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+        if len(experiment_id) != 26:
+            raise ValueError("invalid id")
+        return created_at, experiment_id
+    except (ValueError, UnicodeError) as exc:
+        raise ApiError(422, "validation_error", "invalid cursor") from exc
 
 
 def get_experiment(
@@ -48,9 +58,7 @@ def list_experiments(
         statement = statement.where(
             or_(
                 Experiment.created_at < created_at,
-                and_(
-                    Experiment.created_at == created_at, Experiment.id < last_id
-                ),
+                and_(Experiment.created_at == created_at, Experiment.id < last_id),
             )
         )
     statement = statement.order_by(
@@ -95,6 +103,7 @@ def find_idempotency(
             IdempotencyRecord.scope == scope,
         )
     )
+
 
 def get_photo(session: Session, experiment_id: str):
     from app.models.samples import Photo

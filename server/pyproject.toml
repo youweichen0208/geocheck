@@ -11,6 +11,8 @@ dependencies = [
     "pydantic-settings>=2.6",
     "python-multipart>=0.0.12",
     "maxminddb>=2.6",
+    "pillow>=11",
+    "alembic>=1.14",
 ]
 
 [dependency-groups]

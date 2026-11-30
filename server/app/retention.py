@@ -13,7 +13,7 @@ from app.core.config import Settings
 from app.db import build_session_factory
 from app.services.retention import purge_expired
 
-INTERVAL_SECONDS = 24 * 60 * 60
+INTERVAL_SECONDS = 60
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,8 +26,15 @@ def main(argv: list[str] | None = None) -> int:
     while True:
         with factory() as session:
             deleted = purge_expired(
-                session, settings.photo_dir, settings.retention_days
+                session,
+                settings.photo_dir,
+                settings.retention_days,
+                tombstone_days=settings.tombstone_days,
             )
+        if settings.nginx_log_dir is not None:
+            from app.services.log_retention import rotate_logs
+
+            rotate_logs(settings.nginx_log_dir)
         print(f"retention: removed {len(deleted)} experiment(s)", flush=True)
         if "--once" in args:
             return 0

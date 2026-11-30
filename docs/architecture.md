@@ -44,7 +44,7 @@ Android 和 iOS 分别使用官方开发环境测试自身应用的定位处理�
 
 ### 3.3 一致性校验
 
-通过 Haversine 计算 GPS 坐标与 GeoIP 区域中心的球面距离。输出 `compatible`（估计范围重叠）、`different`（估计范围存在差异）或 `unknown`（证据不足）。保留距离、GPS 精度、GeoIP 半径、数据库版本和规则版本。此规则仅用于自建实验场景的解释性对照；GeoIP 半径非严格边界，不能用来证明设备位置或考勤真实性。实验模式与观测模式均不产生真实出勤通过标记。
+通过 Haversine 计算 GPS 坐标与 GeoIP 区域中心的球面距离。输出 `compatible`（在规则容差内相容）、`different`（估计范围存在差异）或 `unknown`（证据不足）。保留距离、GPS 精度、GeoIP 半径、数据库版本和规则版本。此规则仅用于自建实验场景的解释性对照；GeoIP 半径非严格边界，不能用来证明设备位置或考勤真实性。实验模式与观测模式均不产生真实出勤通过标记。
 
 ### 3.4 水印相机与实验记录
 
@@ -139,3 +139,10 @@ geocheck-lab/
 - [MaxMind GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
 - [MaxMind 地理位置精度](https://support.maxmind.com/knowledge-base/articles/maxmind-geolocation-accuracy)
 - [FastAPI 可信代理](https://fastapi.tiangolo.com/advanced/behind-a-proxy/)
+
+
+## 后端可靠性修订（2026-11-30）
+
+保留单实例 FastAPI、SQLite、共享令牌和现有规则版本。服务层控制写事务，使用 BEGIN IMMEDIATE 串行化 API 与保留进程写入。同步处理器在线程池执行数据库、JPEG 解码和磁盘工作。创建及上传原子保存幂等快照，删除清除快照并留下默认七天删除标记。上传使用独立文件名，提交失败补偿删除；持久化文件清理队列每分钟重试，超过一小时的无引用图片由孤立文件扫描回收。
+
+Alembic 0001 固定旧 schema，0002 增加快照、删除标记和清理队列。升级已有库须停写并配套备份数据库及图片，迁移恢复可重建创建响应，无法修复时输出诊断。Flutter、水印客户端及 ECS 仍属后续里程碑。接口细节见 docs/api.md，升级与回退操作见 README.md。

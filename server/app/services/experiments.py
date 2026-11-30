@@ -21,7 +21,9 @@ _EXPECTED_LOCATION_SOURCE = {"observed": "device", "synthetic": "synthetic"}
 
 
 def _invalid(field: str, message: str) -> ApiError:
-    return ApiError(422, "validation_error", "request payload rejected", {field: message})
+    return ApiError(
+        422, "validation_error", "request payload rejected", {field: message}
+    )
 
 
 def validate_payload(
@@ -44,13 +46,17 @@ def validate_payload(
             raise _invalid(
                 "location.source", f"must be '{expected}' for mode '{payload.mode}'"
             )
-        if payload.permission_state in ("denied", "unavailable"):
+        if (
+            payload.location.permission_state != "granted"
+            or payload.permission_state not in (None, "granted")
+        ):
             raise _invalid(
                 "permission_state", "must be 'granted' when a location is provided"
             )
     elif payload.permission_state not in ("denied", "unavailable"):
         raise _invalid(
-            "permission_state", "must be 'denied' or 'unavailable' when location is null"
+            "permission_state",
+            "must be 'denied' or 'unavailable' when location is null",
         )
 
     return fixture
@@ -116,7 +122,9 @@ def create_experiment(
 ) -> Experiment:
     fixture = validate_payload(payload, fixtures)
     if payload.mode == "observed" and client_ip is None:
-        raise ApiError(422, "client_ip_unavailable", "cannot observe the client address")
+        raise ApiError(
+            422, "client_ip_unavailable", "cannot observe the client address"
+        )
 
     now = utcnow_iso()
     experiment = Experiment(
@@ -149,9 +157,11 @@ def create_experiment(
     if fixture is not None:
         session.add(_fixture_network_sample(fixture, experiment.id, salt, now))
     else:
-        session.add(_observed_network_sample(experiment.id, client_ip, salt, geoip, now))
+        session.add(
+            _observed_network_sample(experiment.id, client_ip, salt, geoip, now)
+        )
 
-    session.commit()
+    session.flush()
     return experiment
 
 
@@ -181,7 +191,8 @@ def evaluate_experiment(session: Session, experiment: Experiment) -> Evaluation:
         reasons=json.dumps(outcome.reasons),
         evaluated_at=evaluated_at,
     )
-    experiment.status = "evaluated"
+    if experiment.status != "completed":
+        experiment.status = "evaluated"
     experiment.updated_at = evaluated_at
     session.add(row)
     session.commit()

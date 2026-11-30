@@ -12,8 +12,12 @@ class Settings(BaseSettings):
     ip_hash_salt: str
     trusted_proxy_count: int = 0
     retention_days: int = 7
+    tombstone_days: int = 7
+    sqlite_timeout_seconds: float = 5
+    max_image_pixels: int = 25_000_000
     max_upload_bytes: int = 10 * 1024 * 1024
     data_dir: Path = Path("data")
+    nginx_log_dir: Path | None = None
     version: str = "0.1.0"
 
     @property
